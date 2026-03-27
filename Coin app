@@ -1,0 +1,151 @@
+{
+  "name": "coin-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build"
+  },
+  "dependencies": {
+    "next": "13.4.0",
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "firebase": "^10.7.0"
+  }
+}
+import '../styles.css'
+
+export default function App({ Component, pageProps }) {
+  return <Component {...pageProps} />
+}
+body {
+  background: #000;
+  color: white;
+  font-family: Arial;
+  text-align: center;
+}
+button {
+  padding: 10px;
+  margin: 10px;
+  background: #ff0050;
+  color: white;
+  border: none;
+  border-radius: 5px;
+}
+input {
+  padding: 10px;
+  margin: 10px;
+}
+import { initializeApp } from "firebase/app";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_APP.firebaseapp.com",
+  projectId: "YOUR_ID",
+};
+
+const app = initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+import { useState } from "react";
+import { auth, db } from "../firebase";
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
+import { doc, setDoc, getDoc } from "firebase/firestore";
+
+export default function Home() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const signup = async () => {
+    const user = await createUserWithEmailAndPassword(auth, email, password);
+    await setDoc(doc(db, "users", user.user.uid), {
+      coins: 100
+    });
+    alert("Account created!");
+  };
+
+  const login = async () => {
+    const user = await signInWithEmailAndPassword(auth, email, password);
+    window.location.href = "/dashboard?uid=" + user.user.uid;
+  };
+
+  return (
+    <div>
+      <h1>Coin App</h1>
+      <input placeholder="Email" onChange={e => setEmail(e.target.value)} />
+      <input placeholder="Password" type="password" onChange={e => setPassword(e.target.value)} />
+      <br />
+      <button onClick={signup}>Sign Up</button>
+      <button onClick={login}>Login</button>
+    </div>
+  );
+}
+import { useEffect, useState } from "react";
+import { db } from "../firebase";
+import { doc, getDoc, updateDoc } from "firebase/firestore";
+
+export default function Dashboard() {
+  const [coins, setCoins] = useState(0);
+  const [uid, setUid] = useState("");
+  const [target, setTarget] = useState("");
+  const [amount, setAmount] = useState(0);
+
+  useEffect(() => {
+    const userId = new URLSearchParams(window.location.search).get("uid");
+    setUid(userId);
+
+    const load = async () => {
+      const ref = doc(db, "users", userId);
+      const snap = await getDoc(ref);
+      setCoins(snap.data().coins);
+    };
+    load();
+  }, []);
+
+  const sendCoins = async () => {
+    const senderRef = doc(db, "users", uid);
+    const receiverRef = doc(db, "users", target);
+
+    const senderSnap = await getDoc(senderRef);
+    const receiverSnap = await getDoc(receiverRef);
+
+    if (!receiverSnap.exists()) {
+      alert("User not found");
+      return;
+    }
+
+    let senderCoins = senderSnap.data().coins;
+    let receiverCoins = receiverSnap.data().coins;
+
+    if (senderCoins < amount) {
+      alert("Not enough coins");
+      return;
+    }
+
+    await updateDoc(senderRef, {
+      coins: senderCoins - Number(amount)
+    });
+
+    await updateDoc(receiverRef, {
+      coins: receiverCoins + Number(amount)
+    });
+
+    alert("Sent!");
+    window.location.reload();
+  };
+
+  return (
+    <div>
+      <h1>Dashboard</h1>
+      <h2>Coins: {coins}</h2>
+
+      <input placeholder="User UID" onChange={e => setTarget(e.target.value)} />
+      <input placeholder="Amount" onChange={e => setAmount(e.target.value)} />
+      <br />
+      <button onClick={sendCoins}>Send Coins</button>
+    </div>
+  );
+}
